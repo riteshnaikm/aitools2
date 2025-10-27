@@ -1,0 +1,755 @@
+{% extends "base.html" %}
+
+{% block title %}Evaluation History{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="card">
+        <div class="card-header">
+            <ul class="nav nav-tabs card-header-tabs" id="historyTabs" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link active" id="handbooks-tab" data-bs-toggle="tab" 
+                            data-bs-target="#handbooks" type="button" role="tab" 
+                            aria-controls="handbooks" aria-selected="true">
+                        <i class="bi bi-book"></i> Recruiter Handbooks
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="resume-evals-tab" data-bs-toggle="tab" 
+                            data-bs-target="#resume-evals" type="button" role="tab" 
+                            aria-controls="resume-evals" aria-selected="false">
+                        <i class="bi bi-file-earmark-text"></i> Resume Evaluations
+                    </button>
+                </li>
+            </ul>
+        </div>
+        <div class="card-body">
+            <div class="tab-content" id="historyTabsContent">
+                <!-- Recruiter Handbooks Tab -->
+                <div class="tab-pane fade show active" id="handbooks" role="tabpanel" aria-labelledby="handbooks-tab">
+                    <div id="handbooks-loading" class="text-center py-4">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                        <p class="mt-3">Loading handbooks...</p>
+                    </div>
+
+                    <div id="handbooks-content" style="display: none;">
+                        <!-- Filter Section -->
+                        <div class="row mb-3 align-items-center">
+                            <div class="col-md-8">
+                                <div class="input-group">
+                                    <span class="input-group-text">
+                                        <i class="bi bi-search"></i>
+                                    </span>
+                                    <input type="text" class="form-control" id="handbook-filter" 
+                                           placeholder="Filter by Job ID or Job Title...">
+                                    <button class="btn btn-outline-secondary" type="button" id="clear-filter">
+                                        <i class="bi bi-x-circle"></i> Clear
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="col-md-4 text-end">
+                                <span class="badge bg-info fs-6" id="handbook-count">0 handbooks</span>
+                            </div>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="table table-striped">
+                                <thead>
+                                    <tr>
+                                        <th>Job ID</th>
+                                        <th>Job Title</th>
+                                        <th>Date</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="handbooks-table-body">
+                                    <!-- Handbooks will be populated here -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div id="handbooks-empty" class="alert alert-info" style="display: none;">
+                        <i class="bi bi-info-circle"></i> No recruiter handbooks generated yet. 
+                        <a href="{{ url_for('resume_evaluator') }}" class="alert-link">Generate your first handbook</a>.
+                    </div>
+
+                    <div id="handbooks-error" class="alert alert-danger" style="display: none;">
+                        <i class="bi bi-exclamation-triangle"></i> <span id="handbooks-error-message">Error loading handbooks.</span>
+                    </div>
+                </div>
+                
+                <!-- Resume Evaluations Tab -->
+                <div class="tab-pane fade" id="resume-evals" role="tabpanel" aria-labelledby="resume-evals-tab">
+                    {% if error %}
+                    <div class="alert alert-danger">
+                        {{ error }}
+                    </div>
+                    {% endif %}
+                    
+                    {% if evaluations %}
+                    <div class="table-responsive">
+                        <table class="table table-striped">
+                            <thead>
+                                <tr>
+                                    <th>Resume</th>
+                                    <th>Job Title</th>
+                                    <th>JobID</th>
+                                    <th>Match Score</th>
+                                    <th>Missing Keywords</th>
+                                    <th>Date</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for eval in evaluations %}
+                                <tr>
+                                    <td>{{ eval.filename }}</td>
+                                    <td>{{ eval.job_title }}</td>
+                                    <td>
+                                        {% if eval.oorwin_job_id %}
+                                            <span class="badge bg-primary">{{ eval.oorwin_job_id }}</span>
+                                        {% else %}
+                                            <span class="text-muted">-</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                        <div class="progress" style="height: 25px;">
+                            <div class="progress-bar {% if eval.match_percentage >= 70 %}bg-success{% elif eval.match_percentage >= 40 %}bg-warning{% else %}bg-danger{% endif %}" 
+                                 role="progressbar" 
+                                 style="width: {{ eval.match_percentage }}%; font-weight: bold; text-shadow: 1px 1px 1px rgba(0,0,0,0.5);" 
+                                 aria-valuenow="{{ eval.match_percentage }}" 
+                                 aria-valuemin="0" 
+                                 aria-valuemax="100">
+                                {{ eval.match_percentage }}%
+                            </div>
+                        </div>
+                        <div class="text-center mt-1">
+                            <small class="text-muted">{{ eval.match_percentage }}%</small>
+                        </div>
+                    </td>
+                    <td>
+                        {% if eval.missing_keywords and eval.missing_keywords|length > 0 %}
+                            <div class="missing-keywords">
+                                {% for keyword in eval.missing_keywords[:3] %}
+                                    <span class="badge bg-secondary me-1">{{ keyword }}</span>
+                                {% endfor %}
+                                {% if eval.missing_keywords|length > 3 %}
+                                    <span class="badge bg-info">+{{ eval.missing_keywords|length - 3 }} more</span>
+                                {% endif %}
+                            </div>
+                        {% else %}
+                            <span class="text-muted">None</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ eval.timestamp }}</td>
+                    <td>
+                        <button class="btn btn-primary btn-sm view-details" 
+                                data-id="{{ eval.id }}"
+                                data-summary="{{ eval.profile_summary }}"
+                                data-job-stability="{{ eval.job_stability|tojson }}"
+                                data-career-progression="{{ eval.career_progression|tojson }}"
+                                data-technical-questions="{{ eval.technical_questions|tojson }}"
+                                data-nontechnical-questions="{{ eval.nontechnical_questions|tojson }}">
+                            View Details
+                        </button>
+                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="alert alert-info">
+                        No evaluations found.
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal for displaying evaluation details -->
+<div class="modal fade" id="evaluationModal" tabindex="-1" aria-labelledby="evaluationModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="evaluationModalLabel">Evaluation Details</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <ul class="nav nav-tabs" id="evalTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active" id="summary-tab" data-bs-toggle="tab" data-bs-target="#summary" type="button" role="tab" aria-controls="summary" aria-selected="true">Profile Summary</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="stability-tab" data-bs-toggle="tab" data-bs-target="#stability" type="button" role="tab" aria-controls="stability" aria-selected="false">Job Stability</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="progression-tab" data-bs-toggle="tab" data-bs-target="#progression" type="button" role="tab" aria-controls="progression" aria-selected="false">Career Progression</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="questions-tab" data-bs-toggle="tab" data-bs-target="#questions" type="button" role="tab" aria-controls="questions" aria-selected="false">Interview Questions</button>
+                    </li>
+                </ul>
+                <div class="tab-content p-3" id="evalTabsContent">
+                    <div class="tab-pane fade show active" id="summary" role="tabpanel" aria-labelledby="summary-tab">
+                        <p id="modalProfileSummary"></p>
+                    </div>
+                    <div class="tab-pane fade" id="stability" role="tabpanel" aria-labelledby="stability-tab">
+                        <div id="modalJobStability">
+                            <div class="stability-info">
+                                <p class="text-muted">Loading job stability information...</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="tab-pane fade" id="progression" role="tabpanel" aria-labelledby="progression-tab">
+                        <div id="modalCareerProgression">
+                            <div class="career-info">
+                                <p class="text-muted">Loading career progression information...</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="tab-pane fade" id="questions" role="tabpanel" aria-labelledby="questions-tab">
+                        <h5>Technical Questions</h5>
+                        <div id="modalTechnicalQuestions">
+                            <p class="text-muted">Loading technical questions...</p>
+                        </div>
+                        
+                        <h5 class="mt-4">Non-Technical Questions</h5>
+                        <div id="modalNontechnicalQuestions">
+                            <p class="text-muted">Loading non-technical questions...</p>
+                        </div>
+                        
+                        <h5 class="mt-4">Behavioral Questions</h5>
+                        <div id="modalBehavioralQuestions">
+                            <p class="text-muted">Loading behavioral questions...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal for viewing handbook -->
+<div class="modal fade" id="handbookModal" tabindex="-1" aria-labelledby="handbookModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="handbookModalLabel">Recruiter Handbook</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" style="max-height: 70vh; overflow-y: auto;">
+                <div id="handbookModalContent" class="recruiter-handbook-content">
+                    <!-- Handbook content will be rendered here -->
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-success" id="downloadHandbookFromModal">
+                    <i class="bi bi-download"></i> Download PDF
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<!-- Marked.js for Markdown rendering -->
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<!-- DOMPurify for sanitizing HTML -->
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.0.8/dist/purify.min.js"></script>
+
+<style>
+/* Recruiter Handbook Styling */
+.recruiter-handbook-content {
+    padding: 20px;
+    max-width: 100%;
+}
+
+.recruiter-handbook-content h1,
+.recruiter-handbook-content h2,
+.recruiter-handbook-content h3,
+.recruiter-handbook-content h4 {
+    color: var(--primary-blue, #2c3e50);
+    margin-top: 1.5rem;
+    margin-bottom: 1rem;
+}
+
+.recruiter-handbook-content ul,
+.recruiter-handbook-content ol {
+    margin-left: 1.5rem;
+    margin-bottom: 1rem;
+}
+</style>
+
+<script>
+// Define modal variables in global scope so they can be accessed by all functions
+let evaluationModal;
+let handbookModal;
+let currentEvalId = null;
+let currentHandbookContent = '';
+
+document.addEventListener('DOMContentLoaded', function() {
+    evaluationModal = new bootstrap.Modal(document.getElementById('evaluationModal'));
+    handbookModal = new bootstrap.Modal(document.getElementById('handbookModal'));
+    
+    // Load handbooks when tab is clicked
+    document.getElementById('handbooks-tab').addEventListener('shown.bs.tab', function() {
+        loadHandbooks();
+    });
+
+    document.querySelectorAll('.view-details').forEach(button => {
+        button.addEventListener('click', function() {
+            try {
+                const evalId = this.getAttribute('data-id');
+                currentEvalId = evalId;
+                console.log('Button clicked for evaluation ID:', evalId);
+                
+                // Show loading indicators
+                document.getElementById('modalProfileSummary').textContent = "Loading...";
+                document.querySelector('#modalJobStability .stability-info').innerHTML = '<p class="text-muted">Loading job stability information...</p>';
+                document.querySelector('#modalCareerProgression .career-info').innerHTML = '<p class="text-muted">Loading career progression information...</p>';
+                document.getElementById('modalTechnicalQuestions').innerHTML = '<p class="text-muted">Loading technical questions...</p>';
+                document.getElementById('modalNontechnicalQuestions').innerHTML = '<p class="text-muted">Loading non-technical questions...</p>';
+                document.getElementById('modalBehavioralQuestions').innerHTML = '<p class="text-muted">Loading behavioral questions...</p>';
+                
+                // Show the modal while loading
+                evaluationModal.show();
+                
+                // Fetch data from API
+                fetchEvaluationDetails(evalId);
+            } catch (error) {
+                console.error('Error processing modal data:', error);
+                alert('Error loading evaluation details. Please try again.');
+            }
+        });
+    });
+    
+    function fetchEvaluationDetails(evalId) {
+        fetch(`/api/evaluation/${evalId}`)
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error('Network response was not ok');
+                }
+                return response.json();
+            })
+            .then(data => {
+                console.log('API response:', data);
+                
+                // Update modal content
+                const summaryHtml = `
+                    <div class="mb-4">
+                        <h6>Profile Summary</h6>
+                        <p>${data.profile_summary || "No summary available"}</p>
+                    </div>
+                    <div class="mb-4">
+                        <h6>Missing Keywords</h6>
+                        <div>
+                            ${Array.isArray(data.missing_keywords) && data.missing_keywords.length > 0 ? 
+                                data.missing_keywords.map(keyword => 
+                                    `<span class="badge bg-secondary me-1 mb-1">${keyword}</span>`
+                                ).join('') : 
+                                '<span class="text-muted">No missing keywords</span>'}
+                        </div>
+                    </div>
+                `;
+                document.getElementById('modalProfileSummary').innerHTML = summaryHtml;
+                
+                // Update Job Stability section
+                const jobStability = data.job_stability || {};
+                const stabilityHtml = `
+                    <div class="card">
+                        <div class="card-body">
+                            <div class="mb-3">
+                                <h6>Stability Score</h6>
+                                <div class="progress mb-2">
+                                    <div class="progress-bar ${getProgressBarColor(jobStability.StabilityScore || 0)}" 
+                                         role="progressbar" 
+                                         style="width: ${jobStability.StabilityScore || 0}%" 
+                                         aria-valuenow="${jobStability.StabilityScore || 0}" 
+                                         aria-valuemin="0" 
+                                         aria-valuemax="100">
+                                        ${jobStability.StabilityScore || 0}%
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <h6>Key Metrics</h6>
+                                <p><strong>Average Tenure:</strong> ${jobStability.AverageJobTenure || 'N/A'}</p>
+                                <p><strong>Total Jobs:</strong> ${jobStability.JobCount || 'N/A'}</p>
+                                <p><strong>Risk Level:</strong> <span class="badge ${getRiskLevelBadge(jobStability.RiskLevel)}">${jobStability.RiskLevel || 'N/A'}</span></p>
+                            </div>
+                            <div class="mb-3">
+                                <h6>Analysis</h6>
+                                <p>${jobStability.ReasoningExplanation || 'No analysis available.'}</p>
+                            </div>
+                        </div>
+                    </div>`;
+                document.querySelector('#modalJobStability .stability-info').innerHTML = stabilityHtml;
+                
+                // Update Career Progression section
+                const careerProgression = data.career_progression || {};
+                const careerHtml = `
+                    <div class="card">
+                        <div class="card-body">
+                            <div class="mb-3">
+                                <h6>Career Growth Score</h6>
+                                <div class="progress mb-2">
+                                    <div class="progress-bar ${getProgressBarColor(careerProgression.progression_score || 0)}" 
+                                         role="progressbar" 
+                                         style="width: ${careerProgression.progression_score || 0}%" 
+                                         aria-valuenow="${careerProgression.progression_score || 0}" 
+                                         aria-valuemin="0" 
+                                         aria-valuemax="100">
+                                        ${careerProgression.progression_score || 0}%
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <h6>Career Path</h6>
+                                <div class="table-responsive">
+                                    <table class="table table-sm">
+                                        <thead>
+                                            <tr>
+                                                <th>Title</th>
+                                                <th>Company</th>
+                                                <th>Duration</th>
+                                                <th>Level</th>
+                                                <th>Progression</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            ${Array.isArray(careerProgression.career_path) && careerProgression.career_path.length > 0 ? 
+                                                careerProgression.career_path.map(job => `
+                                                    <tr>
+                                                        <td>${job.title || 'N/A'}</td>
+                                                        <td>${job.company || 'N/A'}</td>
+                                                        <td>${job.duration || 'N/A'}</td>
+                                                        <td>${job.level || 'N/A'}</td>
+                                                        <td><span class="badge ${getProgressionBadge(job.progression)}">${job.progression || 'N/A'}</span></td>
+                                                    </tr>
+                                                `).join('') : 
+                                                '<tr><td colspan="5" class="text-center">No career path data available</td></tr>'}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <h6>Key Observations</h6>
+                                <ul>
+                                    ${Array.isArray(careerProgression.key_observations) && careerProgression.key_observations.length > 0 ? 
+                                        careerProgression.key_observations.map(obs => `<li>${obs}</li>`).join('') : 
+                                        '<li>No observations available</li>'}
+                                </ul>
+                            </div>
+                            <div class="mb-3">
+                                <h6>Areas of Concern</h6>
+                                <ul class="text-danger">
+                                    ${Array.isArray(careerProgression.red_flags) && careerProgression.red_flags.length > 0 ? 
+                                        careerProgression.red_flags.map(flag => `<li>${flag}</li>`).join('') : 
+                                        '<li>No concerns identified</li>'}
+                                </ul>
+                            </div>
+                            <div class="mb-3">
+                                <h6>Detailed Analysis</h6>
+                                <p>${careerProgression.reasoning || 'No detailed analysis available.'}</p>
+                            </div>
+                        </div>
+                    </div>`;
+                document.querySelector('#modalCareerProgression .career-info').innerHTML = careerHtml;
+                
+                // Update Questions sections
+                updateQuestionsDisplay(data);
+            })
+            .catch(error => {
+                console.error('Error fetching evaluation details:', error);
+                alert('Error loading evaluation details. Please try again.');
+            });
+    }
+    
+    function updateQuestionsDisplay(data) {
+        const technicalQuestions = data.technical_questions || [];
+        document.getElementById('modalTechnicalQuestions').innerHTML = 
+            (Array.isArray(technicalQuestions) && technicalQuestions.length > 0) ? 
+                technicalQuestions.map((q, i) => `<p>${i + 1}. ${q}</p>`).join('') : 
+                '<p class="text-muted">No technical questions available.</p>';
+        
+        const nontechnicalQuestions = data.nontechnical_questions || [];
+        document.getElementById('modalNontechnicalQuestions').innerHTML = 
+            (Array.isArray(nontechnicalQuestions) && nontechnicalQuestions.length > 0) ? 
+                nontechnicalQuestions.map((q, i) => `<p>${i + 1}. ${q}</p>`).join('') : 
+                '<p class="text-muted">No non-technical questions available.</p>';
+        
+        const behavioralQuestions = data.behavioral_questions || [];
+        document.getElementById('modalBehavioralQuestions').innerHTML = 
+            (Array.isArray(behavioralQuestions) && behavioralQuestions.length > 0) ? 
+                behavioralQuestions.map((q, i) => `<p>${i + 1}. ${q}</p>`).join('') : 
+                '<p class="text-muted">No behavioral questions available.</p>';
+    }
+});
+
+// Helper functions for styling
+function getProgressBarColor(value) {
+    if (value >= 70) return 'bg-success';
+    if (value >= 40) return 'bg-warning';
+    return 'bg-danger';
+}
+
+function getRiskLevelBadge(riskLevel) {
+    switch (riskLevel?.toLowerCase()) {
+        case 'low': return 'bg-success';
+        case 'medium': return 'bg-warning';
+        case 'high': return 'bg-danger';
+        default: return 'bg-secondary';
+    }
+}
+
+function getProgressionBadge(progression) {
+    switch (progression?.toLowerCase()) {
+        case 'promotion': return 'bg-success';
+        case 'lateral': return 'bg-warning';
+        case 'step back': return 'bg-danger';
+        default: return 'bg-secondary';
+    }
+}
+
+// Load handbooks from API
+function loadHandbooks() {
+    document.getElementById('handbooks-loading').style.display = 'block';
+    document.getElementById('handbooks-content').style.display = 'none';
+    document.getElementById('handbooks-empty').style.display = 'none';
+    
+    fetch('/api/get-handbooks')
+        .then(response => response.json())
+        .then(data => {
+            document.getElementById('handbooks-loading').style.display = 'none';
+            
+            if (data.success && data.handbooks && data.handbooks.length > 0) {
+                displayHandbooks(data.handbooks);
+                document.getElementById('handbooks-content').style.display = 'block';
+            } else {
+                document.getElementById('handbooks-empty').style.display = 'block';
+            }
+        })
+        .catch(error => {
+            console.error('Error loading handbooks:', error);
+            document.getElementById('handbooks-loading').style.display = 'none';
+            document.getElementById('handbooks-empty').innerHTML = '<div class="alert alert-danger">Error loading handbooks. Please try again.</div>';
+            document.getElementById('handbooks-empty').style.display = 'block';
+        });
+}
+
+// Display handbooks in table
+function displayHandbooks(handbooks) {
+    const tbody = document.getElementById('handbooks-table-body');
+    
+    // Store handbooks in memory for later access
+    window.handbooksData = {};
+    window.allHandbooks = handbooks; // Store all handbooks for filtering
+    handbooks.forEach(handbook => {
+        window.handbooksData[handbook.id] = handbook;
+    });
+    
+    renderHandbooksTable(handbooks);
+    updateHandbookCount(handbooks.length);
+    
+    // Setup filter functionality
+    setupHandbookFilter();
+}
+
+// Render handbooks table rows
+function renderHandbooksTable(handbooks) {
+    const tbody = document.getElementById('handbooks-table-body');
+    
+    if (handbooks.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">No handbooks match your filter</td></tr>';
+        return;
+    }
+    
+    tbody.innerHTML = handbooks.map(handbook => `
+        <tr data-job-id="${handbook.oorwin_job_id || ''}" data-job-title="${handbook.job_title || ''}">
+            <td>
+                ${handbook.oorwin_job_id ? 
+                    `<span class="badge bg-primary">${handbook.oorwin_job_id}</span>` : 
+                    '<span class="text-muted">-</span>'}
+            </td>
+            <td>${handbook.job_title || 'Untitled'}</td>
+            <td>${new Date(handbook.timestamp).toLocaleString()}</td>
+            <td>
+                <button class="btn btn-sm btn-primary view-handbook" 
+                        data-id="${handbook.id}" 
+                        data-title="${escapeHtml(handbook.job_title)}">
+                    <i class="bi bi-eye"></i> View
+                </button>
+                <button class="btn btn-sm btn-success download-handbook" 
+                        data-id="${handbook.id}">
+                    <i class="bi bi-download"></i> PDF
+                </button>
+            </td>
+        </tr>
+    `).join('');
+    
+    // Add event listeners
+    document.querySelectorAll('.view-handbook').forEach(btn => {
+        btn.addEventListener('click', function() {
+            const id = this.getAttribute('data-id');
+            const handbook = window.handbooksData[id];
+            if (handbook) {
+                const title = unescapeHtml(this.getAttribute('data-title'));
+                viewHandbook(handbook.markdown_content, title);
+            }
+        });
+    });
+    
+    document.querySelectorAll('.download-handbook').forEach(btn => {
+        btn.addEventListener('click', function() {
+            const id = this.getAttribute('data-id');
+            const handbook = window.handbooksData[id];
+            if (handbook) {
+                downloadHandbookPDF(handbook.markdown_content);
+            }
+        });
+    });
+}
+
+// Setup filter functionality
+function setupHandbookFilter() {
+    const filterInput = document.getElementById('handbook-filter');
+    const clearBtn = document.getElementById('clear-filter');
+    
+    if (!filterInput || !clearBtn) return;
+    
+    // Filter on input
+    filterInput.addEventListener('input', function() {
+        const filterText = this.value.toLowerCase().trim();
+        filterHandbooks(filterText);
+    });
+    
+    // Clear filter button
+    clearBtn.addEventListener('click', function() {
+        filterInput.value = '';
+        filterHandbooks('');
+    });
+}
+
+// Filter handbooks based on search text
+function filterHandbooks(searchText) {
+    if (!window.allHandbooks) return;
+    
+    if (searchText === '') {
+        // Show all handbooks
+        renderHandbooksTable(window.allHandbooks);
+        updateHandbookCount(window.allHandbooks.length);
+        return;
+    }
+    
+    // Filter handbooks
+    const filtered = window.allHandbooks.filter(handbook => {
+        const jobId = (handbook.oorwin_job_id || '').toLowerCase();
+        const jobTitle = (handbook.job_title || '').toLowerCase();
+        
+        return jobId.includes(searchText) || jobTitle.includes(searchText);
+    });
+    
+    renderHandbooksTable(filtered);
+    updateHandbookCount(filtered.length, window.allHandbooks.length);
+}
+
+// Update handbook count badge
+function updateHandbookCount(count, total) {
+    const badge = document.getElementById('handbook-count');
+    if (!badge) return;
+    
+    if (total && total !== count) {
+        badge.textContent = `${count} of ${total} handbooks`;
+        badge.className = 'badge bg-warning';
+    } else {
+        badge.textContent = `${count} handbook${count !== 1 ? 's' : ''}`;
+        badge.className = 'badge bg-info';
+    }
+}
+
+// View handbook in modal
+function viewHandbook(markdownContent, title) {
+    console.log('Viewing handbook, content length:', markdownContent ? markdownContent.length : 0);
+    
+    currentHandbookContent = markdownContent;
+    document.getElementById('handbookModalLabel').textContent = title || 'Recruiter Handbook';
+    
+    if (!markdownContent) {
+        document.getElementById('handbookModalContent').innerHTML = '<p class="text-danger">No content available</p>';
+        handbookModal.show();
+        return;
+    }
+    
+    const htmlContent = marked.parse(markdownContent);
+    const cleanHTML = DOMPurify.sanitize(htmlContent);
+    document.getElementById('handbookModalContent').innerHTML = cleanHTML;
+    
+    console.log('Content rendered successfully');
+    handbookModal.show();
+}
+
+// Download handbook as PDF
+async function downloadHandbookPDF(markdownContent) {
+    try {
+        const response = await fetch('/api/download-handbook-pdf', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                markdown_content: markdownContent
+            })
+        });
+        
+        if (response.ok) {
+            const blob = await response.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.style.display = 'none';
+            a.href = url;
+            a.download = `Recruiter_Handbook_${new Date().getTime()}.pdf`;
+            document.body.appendChild(a);
+            a.click();
+            window.URL.revokeObjectURL(url);
+            document.body.removeChild(a);
+        } else {
+            alert('Failed to generate PDF');
+        }
+    } catch (error) {
+        console.error('Error downloading PDF:', error);
+        alert('Error downloading PDF');
+    }
+}
+
+// Download from modal
+document.getElementById('downloadHandbookFromModal').addEventListener('click', function() {
+    if (currentHandbookContent) {
+        downloadHandbookPDF(currentHandbookContent);
+    }
+});
+
+// Helper functions for escaping/unescaping HTML in data attributes
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+function unescapeHtml(html) {
+    const div = document.createElement('div');
+    div.innerHTML = html;
+    return div.textContent;
+}
+</script>
+{% endblock %} 
